@@ -39,6 +39,15 @@ Route::middleware('auth:students')->group(function () {
     Route::get('/aluno/disciplina/{id}/plano', [StudentDisciplineController::class, 'plan'])->name('student.discipline.plan');
 });
  
+Route::post(
+    '/classrooms/{classroom}/disciplines/{discipline}/close',
+    [GradeController::class, 'closeDiscipline']
+)->name('discipline.close');
+
+Route::post(
+    '/classrooms/{classroom}/disciplines/{discipline}/open',
+    [GradeController::class, 'openDiscipline']
+)->name('discipline.open');
 
 Route::get('/professores/{slug}', [ProfessorController::class, 'show']);
 Route::get('/adrianobarbosa', function () {
@@ -79,6 +88,15 @@ Route::post('/evaluations/update-unit', [EvaluationController::class, 'updateUni
             'valid' => Hash::check($request->password, $user->password)
         ]);
     })->name('check.password');
+ Route::get(
+        '/grades/final-result',
+        [GradeController::class, 'finalResult']
+    )->name('grades.final-result');
+
+    Route::get(
+        '/grades/final-result/load',
+        [GradeController::class, 'loadFinalResult']
+    )->name('grades.final-result.load');
 
 Route::get('/grades/full-report', [GradeController::class, 'fullReport'])
     ->name('gradesfullreport');

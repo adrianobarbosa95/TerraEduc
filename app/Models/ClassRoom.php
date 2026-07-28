@@ -29,7 +29,9 @@ class ClassRoom extends Model
             'class_discipline',
             'classroom_id',
             'discipline_id'
-        ); //->withPivot('evaluations_per_unit') 👈 ESSENCIAL
+        )  ->withPivot('status')
+    ->withTimestamps();
+
     }
     public function evaluationRules()
     {

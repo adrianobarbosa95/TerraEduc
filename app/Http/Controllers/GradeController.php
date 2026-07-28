@@ -13,6 +13,192 @@ use Illuminate\Support\Facades\Auth;
 
 class GradeController extends Controller
 {
+    public function finalResult()
+{
+    $teacherId = Auth::id();
+
+    $classrooms = ClassRoom::whereHas(
+        'disciplines',
+        function ($query) use ($teacherId) {
+
+            $query->where(
+                'disciplines.user_id',
+                $teacherId
+            );
+
+        }
+    )
+    ->orderBy('name')
+    ->get();
+
+    return view(
+        'grades.final-result',
+        compact('classrooms')
+    );
+
+}
+
+public function closeDiscipline($classroomId, $disciplineId)
+{
+    $classroom = ClassRoom::findOrFail($classroomId);
+
+    $classroom->disciplines()->updateExistingPivot(
+        $disciplineId,
+        [
+            'status' => 'ENCERRADA'
+        ]
+    );
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Disciplina encerrada com sucesso!'
+    ], 200);
+}
+
+public function openDiscipline($classroomId, $disciplineId)
+{
+    $classroom = ClassRoom::findOrFail($classroomId);
+
+    $classroom->disciplines()->updateExistingPivot(
+        $disciplineId,
+        [
+            'status' => 'ATIVA'
+        ]
+    );
+
+   return response()->json([
+        'success' => true,
+        'message' => 'Disciplina reaberta com sucesso!'
+    ], 200);
+}
+
+public function loadFinalResult(Request $request)
+{
+    $request->validate([
+        'classroom_id' => 'required',
+        'discipline_id' => 'required',
+    ]);
+
+    $classroom = ClassRoom::findOrFail($request->classroom_id);
+
+    $discipline = Discipline::findOrFail($request->discipline_id);
+
+    $units = $classroom->units;
+
+    $students = Student::where('classroom_id', $classroom->id)
+        ->orderBy('name')
+        ->get();
+
+    $evaluations = Evaluation::where('classroom_id', $classroom->id)
+        ->where('discipline_id', $discipline->id)
+        ->orderBy('unit')
+        ->get()
+        ->groupBy('unit');
+
+    $grades = Grade::whereIn(
+        'evaluation_id',
+        $evaluations->flatten()->pluck('id')
+    )->get();
+
+    $studentsResult = [];
+
+    $approved = 0;
+    $recovery = 0;
+
+    foreach ($students as $student) {
+
+        $unitGrades = [];
+        $sumAverage = 0;
+
+        for ($unit = 1; $unit <= $units; $unit++) {
+
+            $totalUnit = 0;
+
+            if (isset($evaluations[$unit])) {
+
+                foreach ($evaluations[$unit] as $evaluation) {
+
+                    $grade = $grades
+                        ->where('student_id', $student->id)
+                        ->where('evaluation_id', $evaluation->id)
+                        ->first();
+
+                    $totalUnit += $grade->value ?? 0;
+                }
+            }
+
+            $unitGrades[$unit] = round($totalUnit, 1);
+
+            $sumAverage += $totalUnit;
+        }
+
+        $average = round($sumAverage / $units, 1);
+
+        $status = $average >= 5
+            ? 'Aprovado'
+            : 'Recuperação';
+
+        if ($status == 'Aprovado') {
+            $approved++;
+        } else {
+            $recovery++;
+        }
+
+        if (
+            $request->status == 'approved'
+            && $status != 'Aprovado'
+        ) {
+            continue;
+        }
+
+        if (
+            $request->status == 'recovery'
+            && $status != 'Recuperação'
+        ) {
+            continue;
+        }
+
+        $studentsResult[] = [
+
+            'student' => $student,
+
+            'grades' => $unitGrades,
+
+            'average' => $average,
+
+            'status' => $status,
+
+        ];
+    }
+
+    return response()->json([
+
+        'classroom' => $classroom,
+
+        'discipline' => $discipline,
+
+        'units' => $units,
+
+        'show_grades' => $request->boolean('show_grades'),
+
+        'students' => $studentsResult,
+
+        'resume' => [
+
+            'total' => count($studentsResult),
+
+            'approved' => $approved,
+
+            'recovery' => $recovery,
+
+            'approval_rate' => count($studentsResult) > 0
+                ? round(($approved / count($studentsResult)) * 100, 1)
+                : 0,
+
+        ],
+
+    ]);
+}
    public function fullReport(Request $request)
 {
     $teacherId = Auth::id();
@@ -142,46 +328,63 @@ class GradeController extends Controller
      * Display a listing of the resource.
      */
 
+public function getData(Request $request)
+{
+    $classroomId = $request->classroom_id;
+    $disciplineId = $request->discipline_id;
+    $unit = $request->unit;
 
-    public function getData(Request $request)
-    {
-        $classroomId = $request->classroom_id;
-        $disciplineId = $request->discipline_id;
-        $unit = $request->unit;
+    // Valida se a disciplina pertence ao professor
+    $discipline = Discipline::where('id', $disciplineId)
+        ->where('user_id', Auth::id())
+        ->first();
 
-        // 🔒 VALIDAR SE A DISCIPLINA É DO PROFESSOR LOGADO
-        $discipline = \App\Models\Discipline::where('id', $disciplineId)
-            ->where('user_id', Auth::id())
-            ->first();
-
-        if (!$discipline) {
-            return response()->json([
-                'error' => 'Disciplina inválida.'
-            ], 403);
-        }
-
-        // 👇 alunos
-        $students = Student::where('classroom_id', $classroomId)->get();
-
-        // 👇 avaliações (agora seguro)
-        $evaluations = Evaluation::where([
-            'classroom_id' => $classroomId,
-            'discipline_id' => $disciplineId,
-            'unit' => $unit
-        ])->get();
-
-        // 👇 notas
-        $grades = Grade::whereIn('evaluation_id', $evaluations->pluck('id'))
-            ->whereIn('student_id', $students->pluck('id'))
-            ->get();
-
+    if (!$discipline) {
         return response()->json([
-            'students' => $students,
-            'evaluations' => $evaluations,
-            'grades' => $grades
-        ]);
+            'error' => 'Disciplina inválida.'
+        ], 403);
     }
 
+    $classroom = ClassRoom::findOrFail($classroomId);
+
+    // Recupera o vínculo Turma x Disciplina
+    $pivot = $classroom
+        ->disciplines()
+        ->where('disciplines.id', $disciplineId)
+        ->first();
+
+    if (!$pivot) {
+        return response()->json([
+            'error' => 'Disciplina não pertence à turma.'
+        ], 404);
+    }
+
+    // Alunos
+    $students = Student::where('classroom_id', $classroomId)->get();
+
+    // Avaliações
+    $evaluations = Evaluation::where([
+        'classroom_id' => $classroomId,
+        'discipline_id' => $disciplineId,
+        'unit' => $unit
+    ])->get();
+
+    // Notas
+    $grades = Grade::whereIn('evaluation_id', $evaluations->pluck('id'))
+        ->whereIn('student_id', $students->pluck('id'))
+        ->get();
+
+    return response()->json([
+        'students'     => $students,
+        'evaluations'  => $evaluations,
+        'grades'       => $grades,
+
+        // NOVOS DADOS
+        'classroom'    => $classroom,
+        'discipline'   => $discipline,
+        'status'       => $pivot->pivot->status
+    ]);
+}
     /**
      * Show the form for creating a new resource.
      */

@@ -50,6 +50,22 @@
     <div class="accordion" id="accordionDisciplinas">
 
         @foreach($student->classroom->disciplines ?? [] as $discipline)
+@php
+            $pivot = $student->classroom->disciplines()
+                ->where('disciplines.id', $discipline->id)
+                ->first();
+                
+            $status = $pivot ? strtolower(trim($pivot->pivot->status ?? '')) : '';
+            $isClosed = str_contains($status, 'fecha') || str_contains($status, 'encerra') || $status === '0' || $status === 'closed';
+        @endphp
+
+        @if($isClosed)
+            @continue
+        @endif
+        {{-- FIM DO BLOCO PARA COLAR --}}
+
+       
+
 
         @php
             $grades = $student->grades

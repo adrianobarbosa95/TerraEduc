@@ -19,7 +19,9 @@ class Discipline extends Model
             'class_discipline',
             'discipline_id',
             'classroom_id'
-        ); //->withPivot('evaluations_per_unit') 👈 ESSENCIAL
+        )  ->withPivot('status')
+    ->withTimestamps();
+
     }
 
     public function grades()
