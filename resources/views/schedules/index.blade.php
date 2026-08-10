@@ -212,7 +212,22 @@ table {
 
                                 @if(!empty($grid[$shift][$dayKey][$slot]))
 
-                                    @foreach($grid[$shift][$dayKey][$slot] as $item)
+                                  @foreach($grid[$shift][$dayKey][$slot] as $item)
+
+                                        @php
+                                            // 🔥 Verifica o status da disciplina na turma (pivot)
+                                            $pivotRecord = $item->classroom?->disciplines()
+                                                ->where('disciplines.id', $item->discipline_id)
+                                                ->first();
+                                            
+                                            $statusPivot = $pivotRecord ? strtolower(trim($pivotRecord->pivot->status ?? '')) : '';
+                                            $isItemClosed = str_contains($statusPivot, 'fecha') || str_contains($statusPivot, 'encerra') || $statusPivot === '0' || $statusPivot === 'closed';
+                                        @endphp
+
+                                        {{-- 🛑 Se estiver fechada, pula a exibição desta aula --}}
+                                        @if($isItemClosed)
+                                            @continue
+                                        @endif
 
                                         <div class="box-aula">
                                             <strong>
